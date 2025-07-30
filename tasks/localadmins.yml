@@ -1,5 +1,13 @@
 ---
 
+- ansible.builtin.set_fact:
+    prefix: "/usr"
+  when: ansible_os_family == "Debian"
+
+- ansible.builtin.set_fact:
+    prefix: "/usr/local"
+  when: ansible_os_family == "FreeBSD"
+
 - name: Create localadmin users
   ansible.builtin.user:
     name: "{{ item.username }}"
@@ -10,13 +18,38 @@
     groups: "{{ item.groups }}"
     home: "/home/{{ item.username }}"
     password: "{{ item.password | password_hash('sha512') }}"
-    shell: "{{ item.shell | default('/bin/bash', true) }}"
+    shell: "{{ prefix }}/bin/{{ item.shell | default('bash', true) }}"
     #umask: "027"
     ssh_key_file:
   loop: "{{ localadmin_users.users }}"
+  when: ansible_os_family == "Debian"
+
+- name: Create localadmin users
+  ansible.builtin.user:
+    name: "{{ item.username }}"
+    state: "{{ item.state }}"
+    comment: "{{ item.fullname }}"
+    create_home: yes
+    append: yes
+    groups: "wheel"
+    home: "/home/{{ item.username }}"
+    password: "{{ item.password | password_hash('sha512') }}"
+    shell: "{{ prefix }}/bin/{{ item.shell | default('bash', true) }}"
+    #umask: "027"
+    ssh_key_file:
+  loop: "{{ localadmin_users.users }}"
+  when: ansible_os_family == "FreeBSD"
 
 - name: Write ssh authorized_keys
   ansible.posix.authorized_key:
     key: "{{ item }}"
     user: "localadmin"
   loop: "{{ ssh_keys_localadmin }}"
+
+- name: Fish - write config
+  ansible.builtin.template:
+    src: "fish-profile-d.fish.j2"
+    dest: "/home/{{ item.username }}/.config/fish/conf.d/profile-d.fish"
+  loop: "{{ localadmin_users.users }}"
+  when: ansible_os_family == "FreeBSD"
+
